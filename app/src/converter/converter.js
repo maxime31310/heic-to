@@ -15,11 +15,31 @@ async function check(blob) {
   }
 }
 
-window.host.onRun(async ({ id, heic, quality }) => {
+async function encode(heic, { quality, maxSide }) {
+  const type = 'image/jpeg';
+  if (maxSide) {
+    const bitmap = await heicTo({ blob: heic, type: 'bitmap' });
+    try {
+      const scale = maxSide / Math.max(bitmap.width, bitmap.height);
+      if (scale < 1) {
+        const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        return { blob: await canvas.convertToBlob({ type, quality }), resized: true };
+      }
+    } finally {
+      bitmap.close();
+    }
+  }
+  return { blob: await heicTo({ blob: heic, type, quality }), resized: false };
+}
+
+window.host.onRun(async ({ id, heic, options }) => {
   try {
-    const blob = await heicTo({ blob: new Blob([heic]), type: 'image/jpeg', quality });
+    const { blob, resized } = await encode(new Blob([heic]), options);
     const { blank } = await check(blob);
-    window.host.done({ id, jpeg: new Uint8Array(await blob.arrayBuffer()), blank });
+    window.host.done({ id, jpeg: new Uint8Array(await blob.arrayBuffer()), blank, resized });
   } catch (error) {
     window.host.done({ id, error: String(error?.message ?? error ?? 'unknown error') });
   }

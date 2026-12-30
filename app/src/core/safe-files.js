@@ -87,9 +87,23 @@ export async function writeNewFile(finalPath, bytes, modifiedAt) {
 }
 
 /**
- * Move a file into a folder without replacing anything there.
+ * Move a file to a path that must be free (EEXIST if it is not).
  * The original is removed only once the file at the destination is proven identical.
  */
+export async function moveToNewPath(source, destination, expectedHash) {
+  await placeExclusively(source, destination);
+  try {
+    if ((await hashFile(destination)) !== expectedHash) {
+      throw new Error('The moved copy did not match the original.');
+    }
+    await unlink(source);
+  } catch (error) {
+    await removeQuietly(destination); // our own copy or second name; the original is still there
+    throw error;
+  }
+}
+
+/** Move a file into a folder without replacing anything there: a taken name gets a number. */
 export async function moveIntoFolder(source, folder, expectedHash) {
   await mkdir(folder, { recursive: true });
   const { name: stem, ext } = path.parse(source);
@@ -99,21 +113,11 @@ export async function moveIntoFolder(source, folder, expectedHash) {
       throw new Error('The archive folder is the folder this picture is already in.');
     }
     try {
-      await placeExclusively(source, destination);
+      await moveToNewPath(source, destination, expectedHash);
+      return destination;
     } catch (error) {
-      if (error.code === 'EEXIST') continue;
-      throw error;
+      if (error.code !== 'EEXIST') throw error;
     }
-    try {
-      if ((await hashFile(destination)) !== expectedHash) {
-        throw new Error('The archived copy did not match the original.');
-      }
-      await unlink(source);
-    } catch (error) {
-      await removeQuietly(destination); // our own copy or second name; the original is still there
-      throw error;
-    }
-    return destination;
   }
   throw new Error('Too many files with the same name in the archive folder.');
 }

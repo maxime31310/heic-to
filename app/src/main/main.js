@@ -1,10 +1,13 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, session, shell } from 'electron';
 import { appendFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { openArchiveRecord } from '../core/archive-record.js';
 import { convertAll, explain } from '../core/convert-job.js';
-import { archiveOriginals, binOriginals, canRemoveOriginal } from '../core/originals.js';
-import { DEFAULT_QUALITY, isQuality, qualityValue } from '../core/quality.js';
+import { archiveOriginals, binOriginals, canBinOriginal, canRemoveOriginal, restoreOriginals } from '../core/originals.js';
+import { DEFAULT_QUALITY, isQuality, pictureOptions } from '../core/picture-options.js';
+import { isRightClickOn, requestedPaths, setRightClick } from '../core/right-click.js';
+import { exists } from '../core/safe-files.js';
 import { scan } from '../core/scan.js';
 import { ConverterPool } from './converter-pool.js';
 import { APP_URL, blockNetwork, registerScheme, serveApp } from './offline.js';
@@ -15,11 +18,16 @@ const inApp = (...parts) => path.join(APP_ROOT, ...parts);
 const parallel = Math.min(4, Math.max(1, Math.floor(os.availableParallelism() / 2)));
 
 registerScheme();
-if (!app.requestSingleInstanceLock()) app.quit();
+
+// Pictures sent from the right-click menu, waiting for the page to ask for them.
+const requested = requestedPaths(process.argv);
+// If the app is already open, this hands them to that window and closes this one.
+if (!app.requestSingleInstanceLock({ paths: requested })) app.quit();
 
 let window;
 let pool;
 let settings;
+let archived;
 
 // The page never sends file paths to act on, only choices. What gets converted, archived or
 // binned is always this list, which the main process built itself.
@@ -84,6 +92,7 @@ async function addPaths(paths) {
 const summary = () => ({
   converted: results.filter((r) => r.status === 'converted').length,
   removable: results.filter(canRemoveOriginal).length,
+  binnable: results.filter(canBinOriginal).length,
   skipped: results.filter((r) => r.status === 'skipped').length,
   failed: results.filter((r) => r.status === 'failed').length,
   cancelled: results.filter((r) => r.status === 'cancelled').length,
@@ -93,7 +102,10 @@ const summary = () => ({
 });
 
 const handlers = {
-  'app:state': () => ({
+  'app:state': async () => ({
+    requested: requested.length > 0,
+    // Only the built app has a lasting address that Windows can start.
+    rightClick: app.isPackaged ? await isRightClickOn(process.execPath) : null,
     outputFolder: settings.get('outputFolder'),
     quality: isQuality(settings.get('quality')) ? settings.get('quality') : DEFAULT_QUALITY,
   }),
@@ -113,6 +125,16 @@ const handlers = {
     return canceled ? null : addPaths(filePaths);
   },
 
+  'files:requested': () => {
+    if (busy) throw new Error('Please wait for the current step to finish.');
+    return requested.length ? addPaths(requested.splice(0)) : null;
+  },
+
+  'right-click:set': async (on) => {
+    if (typeof on !== 'boolean' || !app.isPackaged) throw new Error('Unknown choice.');
+    await setRightClick(on, process.execPath);
+  },
+
   'files:clear': () => {
     if (busy) throw new Error('Please wait for the current step to finish.');
     files = [];
@@ -125,11 +147,11 @@ const handlers = {
     return folder;
   },
 
-  'convert:start': ({ saveTo, onExisting, quality }) =>
+  'convert:start': ({ saveTo, onExisting, quality, size }) =>
     exclusively('converting', async () => {
       const outputFolder = saveTo === 'folder' ? settings.get('outputFolder') : null;
       if (saveTo === 'folder' && !outputFolder) throw new Error('Choose a folder for the JPGs first.');
-      const jpegQuality = qualityValue(quality);
+      const options = pictureOptions({ quality, size });
       settings.set('quality', quality);
       stop = new AbortController();
       try {
@@ -139,7 +161,7 @@ const handlers = {
           onExisting,
           concurrency: pool.size,
           signal: stop.signal,
-          convert: (heic) => pool.convert(heic, jpegQuality),
+          convert: (heic) => pool.convert(heic, options),
           onProgress: ({ done, total, last }) => send('progress', { done, total, name: path.basename(last.source) }),
         });
       } finally {
@@ -159,7 +181,7 @@ const handlers = {
   'originals:remove': (action) =>
     exclusively('originals', async () => {
       if (action !== 'archive' && action !== 'bin') throw new Error('Unknown choice.');
-      const count = results.filter(canRemoveOriginal).length;
+      const count = results.filter(action === 'bin' ? canBinOriginal : canRemoveOriginal).length;
       if (!count) return null;
       const pictures = count === 1 ? '1 HEIC picture' : `${count} HEIC pictures`;
       const folder = action === 'archive' ? await pickFolder('archiveFolder', 'Choose the archive folder') : null;
@@ -173,16 +195,24 @@ const handlers = {
         message: action === 'archive' ? `Move ${pictures} to the archive?` : `Send ${pictures} to the Recycle Bin?`,
         detail:
           action === 'archive'
-            ? `They will be moved to ${folder}, keeping their subfolders. Your JPGs stay where they are.`
+            ? `They will be moved to ${folder}, keeping their subfolders. Your JPGs stay where they are. You can put the HEICs back later.`
             : 'You can restore them from the Recycle Bin. Your JPGs stay where they are.',
       });
       if (response !== 0) return null;
       if (folder) settings.set('archiveFolder', folder); // later scans leave the archive out
 
       const onProgress = (progress) => send('progress', progress);
+      const batch = new Date().toISOString();
+      const remember = async (move) => {
+        try {
+          await archived.add({ batch, folder, ...move });
+        } catch (error) {
+          console.error('This move cannot be undone from the app:', error.message);
+        }
+      };
       const outcomes =
         action === 'archive'
-          ? await archiveOriginals(results, folder, onProgress)
+          ? await archiveOriginals(results, folder, onProgress, remember)
           : await binOriginals(results, (file) => shell.trashItem(file), onProgress);
       await log(action, outcomes);
       const moved = new Set(outcomes.filter((o) => o.ok).map((o) => o.source));
@@ -192,8 +222,39 @@ const handlers = {
         action,
         folder,
         done: moved.size,
-        remaining: results.filter(canRemoveOriginal).length,
+        removable: results.filter(canRemoveOriginal).length,
+        binnable: results.filter(canBinOriginal).length,
         notes: outcomes.filter((o) => !o.ok).map((o) => ({ path: o.source, status: 'failed', message: o.message })),
+      };
+    }),
+
+  'archive:last': async () => {
+    const entries = await archived.latest();
+    return entries.length ? { count: entries.length, folder: entries[0].folder, at: entries[0].batch } : null;
+  },
+
+  'archive:undo': () =>
+    exclusively('originals', async () => {
+      const entries = await archived.latest();
+      if (!entries.length) return null;
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        buttons: ['Put them back', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        message: `Put ${entries.length === 1 ? '1 HEIC picture' : `${entries.length} HEIC pictures`} back?`,
+        detail: `They will be moved from ${entries[0].folder} to the folders they came from. Nothing is replaced.`,
+      });
+      if (response !== 0) return null;
+      const outcomes = await restoreOriginals(entries, (progress) => send('progress', progress));
+      await log('undo archive', outcomes.map(({ entry, ok, message }) => ({ ...entry, ok, message })));
+      const gone = [];
+      for (const { entry, ok } of outcomes) if (ok || !(await exists(entry.destination))) gone.push(entry);
+      await archived.forget(gone);
+      return {
+        done: outcomes.filter((o) => o.ok).length,
+        notes: outcomes.filter((o) => !o.ok).map((o) => ({ path: o.entry.destination, message: o.message })),
       };
     }),
 };
@@ -214,7 +275,7 @@ function listen() {
 function openWindow() {
   window = new BrowserWindow({
     width: 760,
-    height: 860,
+    height: Math.min(960, screen.getPrimaryDisplay().workAreaSize.height),
     minWidth: 520,
     minHeight: 560,
     show: false,
@@ -247,14 +308,19 @@ function openWindow() {
   window.loadURL(`${APP_URL}/window/index.html`);
 }
 
-app.on('second-instance', () => {
+app.on('second-instance', (_event, _argv, _folder, data) => {
+  if (Array.isArray(data?.paths)) {
+    requested.push(...data.paths.filter((p) => typeof p === 'string' && path.isAbsolute(p)));
+  }
   if (!window) return;
+  if (requested.length) send('requested');
   if (window.isMinimized()) window.restore();
   window.focus();
 });
 
 app.whenReady().then(() => {
   settings = openSettings(path.join(app.getPath('userData'), 'settings.json'));
+  archived = openArchiveRecord(path.join(app.getPath('userData'), 'archived.jsonl'));
   blockNetwork(session.defaultSession);
   serveApp(session.defaultSession, {
     window: inApp('src', 'window'),

@@ -11,14 +11,17 @@ A small desktop app built on [heic-to](https://github.com/hoppergee/heic-to), wh
 - Converts pictures, folders and all their subfolders, by drag and drop, several at a time.
 - Saves each JPG next to its original with the same name, or all of them in one folder.
 - Lets you pick the quality: best, high or smaller files.
+- Can shrink pictures for the web or email.
 - Keeps the date taken, camera, location, colour profile and file date.
-- Afterwards, moves the HEICs to an archive folder or the Recycle Bin, if you ask it to.
+- Afterwards, moves the HEICs to an archive folder or the Recycle Bin, if you ask it to. Archiving can be undone, even after a restart.
+- Can add "Convert HEIC to JPG" to the Windows right-click menu.
 
 ## Your pictures are safe
 
 - **Offline by design.** The app refuses every network request, and a test checks that it does.
 - **Never overwrites.** If a name is taken, the picture is skipped or numbered. You choose.
 - **Never removes a HEIC on trust.** Right before archiving or binning, the app checks that the JPG and the HEIC are both exactly what they were when converted. Pictures with any problem stay where they are.
+- **Keeps the best copy.** If a picture was shrunk, its full-size HEIC can be archived but not binned.
 - **Never deletes permanently.** The Recycle Bin is as far as it goes.
 
 ## Build it

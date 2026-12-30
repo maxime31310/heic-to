@@ -21,10 +21,10 @@ export class ConverterPool {
     return this.#slots.length;
   }
 
-  async convert(heic, quality) {
+  async convert(heic, options) {
     const slot = await this.#acquire();
     try {
-      return await this.#run(slot, heic, quality);
+      return await this.#run(slot, heic, options);
     } catch (error) {
       this.#discard(slot);
       throw error;
@@ -73,7 +73,7 @@ export class ConverterPool {
     return slot.window;
   }
 
-  async #run(slot, heic, quality) {
+  async #run(slot, heic, options) {
     const { webContents } = await this.#open(slot);
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
@@ -86,7 +86,7 @@ export class ConverterPool {
       const onDone = (event, reply) => {
         if (event.sender !== webContents || reply.id !== id) return;
         if (reply.error) finish(reject, new Error(`This picture could not be converted (${reply.error}).`));
-        else finish(resolve, { jpeg: reply.jpeg, blank: reply.blank });
+        else finish(resolve, { jpeg: reply.jpeg, blank: reply.blank, resized: reply.resized });
       };
       const onGone = () => finish(reject, new Error('This picture could not be converted (the converter ran out of memory or crashed).'));
       const timer = setTimeout(
@@ -95,7 +95,7 @@ export class ConverterPool {
       );
       ipcMain.on('converter:done', onDone);
       webContents.on('render-process-gone', onGone);
-      webContents.send('converter:run', { id, heic, quality });
+      webContents.send('converter:run', { id, heic, options });
     });
   }
 }

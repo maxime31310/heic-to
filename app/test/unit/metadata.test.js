@@ -27,6 +27,21 @@ for (const little of [false, true]) {
   });
 }
 
+test('the size in the copied EXIF matches the JPG', () => {
+  const exif = Buffer.alloc(56);
+  exif.write('MM', 0, 'latin1');
+  exif.writeUInt16BE(42, 2);
+  exif.writeUInt32BE(8, 4);
+  exif.writeUInt16BE(1, 8);
+  exif.set([0x87, 0x69, 0, 4, 0, 0, 0, 1, 0, 0, 0, 26], 10);
+  exif.writeUInt16BE(2, 26);
+  exif.set([0xa0, 0x02, 0, 4, 0, 0, 0, 1, 0, 0, 0x0f, 0xc0], 28);
+  exif.set([0xa0, 0x03, 0, 3, 0, 0, 0, 1, 0x0b, 0xd0, 0, 0], 40);
+  const out = uprightExif(exif, { width: 8, height: 4 });
+  assert.equal(out.readUInt32BE(36), 8);
+  assert.equal(out.readUInt16BE(48), 4);
+});
+
 test('adding details keeps the picture data byte for byte', () => {
   const jpeg = tinyJpeg();
   const icc = Buffer.alloc(150_000, 7); // needs several segments

@@ -27,7 +27,7 @@ h2 { font-size: 22px; outline: none; }
 h3 { font-size: 16px; }
 
 header { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
-header p, #found-detail, #done-detail, #originals-detail, #working-name, #quality-detail { color: var(--soft); }
+header p, #found-detail, #done-detail, #originals-detail, #working-name, #quality-detail, #size-detail, #right-click-detail { color: var(--soft); }
 #picture { width: 88px; height: 88px; border-radius: 18px; object-fit: cover; flex: none; }
 #picture.personal { width: 132px; height: 132px; }
 
@@ -51,8 +51,11 @@ body.dragging #drop { border-color: var(--accent); border-style: solid; }
 fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 4px; }
 legend { padding: 0 0 4px; font-weight: 600; }
 label { display: flex; align-items: center; gap: 8px; min-height: 28px; }
-input[type='radio'] { accent-color: var(--accent); margin: 0; }
+input { accent-color: var(--accent); margin: 0; }
 fieldset .row { column-gap: 24px; }
+#last-archive, #originals-result { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+#right-click-detail { margin-top: -14px; padding-left: 24px; }
+#waiting { margin-bottom: 16px; font-weight: 600; }
 .folder { display: flex; align-items: center; gap: 10px; padding-left: 24px; }
 .folder span { overflow-wrap: anywhere; color: var(--soft); }
 
@@ -67,8 +70,11 @@ button {
 }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.55; }
+button.primary:disabled { opacity: 1; color: var(--soft); background: var(--line); border-color: var(--line); }
 button.primary {
   min-height: 48px;
+  position: sticky; /* always in view, however small the window */
+  bottom: 12px;
   font-size: 17px;
   font-weight: 600;
   color: var(--on-accent);

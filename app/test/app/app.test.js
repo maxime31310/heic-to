@@ -3,10 +3,12 @@
 //   HEIC_SHOTS=<folder>                    saves screenshots
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { _electron } from 'playwright-core';
 import { inspectJpeg } from '../../src/core/metadata.js';
 import { exists } from '../../src/core/safe-files.js';
@@ -15,7 +17,7 @@ const appFolder = path.resolve(import.meta.dirname, '../..');
 const sample = path.join(import.meta.dirname, 'sample.heic');
 const built = process.env.HEIC_APP;
 
-async function launch(t) {
+async function launch(t, { convert = false } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'heic-app-'));
   const profile = path.join(root, 'profile');
   const pictures = path.join(root, 'pictures');
@@ -24,7 +26,7 @@ async function launch(t) {
   await copyFile(sample, path.join(pictures, 'trip', 'two.HEIC'));
   const app = await _electron.launch({
     executablePath: built || createRequire(import.meta.url)('electron'),
-    args: [...(built ? [] : [appFolder]), `--user-data-dir=${profile}`],
+    args: [...(built ? [] : [appFolder]), `--user-data-dir=${profile}`, ...(convert ? [`--convert=${path.join(pictures, 'trip')}`] : [])],
   });
   t.after(async () => {
     await app.close();
@@ -40,7 +42,14 @@ async function launch(t) {
     }, [folder, button]);
   const shot = (name) =>
     process.env.HEIC_SHOTS && page.screenshot({ path: path.join(process.env.HEIC_SHOTS, `${name}.png`) });
-  return { app, page, pictures, root, answer, shot };
+  // What Windows does when the menu entry is used while the app is open.
+  const rightClick = (target) =>
+    promisify(execFile)(built || createRequire(import.meta.url)('electron'), [
+      ...(built ? [] : [appFolder]),
+      `--user-data-dir=${profile}`,
+      `--convert=${target}`,
+    ]);
+  return { app, page, pictures, root, answer, shot, rightClick };
 }
 
 async function drop(page, paths) {
@@ -81,6 +90,11 @@ test('drop a folder, convert it, archive the originals', async (t) => {
   await shot('4-archived');
   assert.deepEqual((await readdir(pictures)).sort(), ['broken.heic', 'one.jpg', 'trip']);
   assert.deepEqual(await readFile(path.join(archive, 'pictures', 'trip', 'two.HEIC')), await readFile(sample));
+
+  await page.click('#undo-now');
+  await page.waitForFunction(() => document.querySelector('#done-title').textContent === '2 originals put back');
+  assert.deepEqual(await readFile(path.join(pictures, 'trip', 'two.HEIC')), await readFile(sample));
+  assert.equal(await exists(path.join(archive, 'pictures', 'trip', 'two.HEIC')), false);
 });
 
 test('save to one folder, then send the originals to the bin', async (t) => {
@@ -127,6 +141,46 @@ test('quality changes the file size and is remembered', async (t) => {
   assert.ok(sizes.small < sizes.high && sizes.high < sizes.best, JSON.stringify(sizes));
   await page.reload();
   await page.waitForFunction(() => document.querySelector('input[value="best"]').checked);
+});
+
+test('resizing shrinks pictures and never enlarges them', async (t) => {
+  const { app, page, pictures, answer, shot } = await launch(t);
+  // The sample is smaller than the real limits, so ask the converter directly for a tiny one.
+  await answer(pictures);
+  await page.click('#pick-folder');
+  await page.waitForSelector('#start:not(:disabled)');
+  await page.check('input[value="large"]');
+  await shot('6-options');
+  await page.click('#start');
+  await done(page);
+  assert.deepEqual(inspectJpeg(await readFile(path.join(pictures, 'one.jpg'))), { width: 640, height: 480 }, 'never enlarged');
+  assert.equal(await page.isVisible('#bin'), true, 'not resized, so the JPG is full size');
+
+  const heic = [...(await readFile(sample))];
+  const jpeg = await app.evaluate(async ({ BrowserWindow, ipcMain }, heic) => {
+    const { webContents } = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('/converter/'));
+    const reply = new Promise((resolve) => ipcMain.on('converter:done', (_event, r) => r.id === 'test' && resolve(r)));
+    webContents.send('converter:run', { id: 'test', heic: new Uint8Array(heic), options: { quality: 0.9, maxSide: 200 } });
+    const r = await reply;
+    return { resized: r.resized, bytes: [...r.jpeg] };
+  }, heic);
+  assert.equal(jpeg.resized, true);
+  assert.deepEqual(inspectJpeg(Buffer.from(jpeg.bytes)), { width: 200, height: 150 });
+});
+
+test('the right-click menu converts straight away', async (t) => {
+  const { page, pictures, rightClick } = await launch(t, { convert: true });
+  await done(page);
+  assert.equal(await page.textContent('#done-title'), '1 picture converted');
+  assert.equal(await exists(path.join(pictures, 'trip', 'two.jpg')), true);
+  assert.equal(await exists(path.join(pictures, 'one.jpg')), false);
+
+  await rightClick(path.join(pictures, 'one.heic'));
+  await page.waitForSelector('#waiting:not([hidden])');
+  await page.click('#again');
+  await page.waitForSelector('#done', { state: 'hidden' });
+  await done(page);
+  assert.equal(await exists(path.join(pictures, 'one.jpg')), true);
 });
 
 test('nothing can leave the computer', async (t) => {

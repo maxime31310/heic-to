@@ -35,7 +35,7 @@ function withMetadata(heic, jpeg) {
  * files         from scan()
  * outputFolder  null = next to each original, otherwise one folder for everything
  * onExisting    'skip' | 'number': what to do when a JPG with that name was already there
- * convert       async (heicBytes) => { jpeg, blank }
+ * convert       async (heicBytes) => { jpeg, blank, resized }
  *
  * Each result has a status: converted, skipped, failed or cancelled. A converted one has a
  * receipt: proof of exactly which bytes went in and came out, needed later by originals.js.
@@ -105,6 +105,7 @@ export async function convertAll({ files, outputFolder, onExisting, convert, con
       status: 'converted',
       output: saved.output,
       warnings,
+      resized: Boolean(converted.resized),
       receipt: { sourceHash: sha256(heic), output: saved.output, outputHash: saved.outputHash },
     };
   }

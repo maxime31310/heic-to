@@ -1,10 +1,11 @@
 // The guardrails. If one of these fails, somebody could lose a picture: fix the code, not the test.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, readdir, rename, stat, symlink, unlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, symlink, unlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { convertAll } from '../../src/core/convert-job.js';
-import { archiveOriginals, binOriginals, canRemoveOriginal } from '../../src/core/originals.js';
+import { openArchiveRecord } from '../../src/core/archive-record.js';
+import { archiveOriginals, binOriginals, canBinOriginal, canRemoveOriginal, restoreOriginals } from '../../src/core/originals.js';
 import { exists, moveIntoFolder, sha256, writeNewFile } from '../../src/core/safe-files.js';
 import { scan } from '../../src/core/scan.js';
 import { put, tempFolder, tinyExif, tinyHeic, tinyJpeg } from './helpers.js';
@@ -152,6 +153,46 @@ test('archiving keeps subfolders and never replaces anything', async (t) => {
   assert.equal(await text(path.join(inArchive, 'a.heic')), 'older');
   assert.equal(await exists(source), false);
   assert.equal(await exists(path.join(root, 'trip', 'a.jpg')), true);
+});
+
+test('the only full-size copy is never binned', async (t) => {
+  const root = await tempFolder(t);
+  await put(root, 'a.heic', heic);
+  const results = await run(root, { convert: async () => ({ jpeg: tinyJpeg(), blank: false, resized: true }) });
+  assert.equal(canRemoveOriginal(results[0]), true);
+  assert.equal(canBinOriginal(results[0]), false);
+  assert.deepEqual(await binOriginals(results, async () => assert.fail('binned')), []);
+});
+
+test('archiving can be undone, latest first, without replacing anything', async (t) => {
+  const root = await tempFolder(t);
+  const archive = await tempFolder(t);
+  const record = openArchiveRecord(path.join(await tempFolder(t), 'archived.jsonl'));
+  assert.deepEqual(await record.latest(), []);
+  const archiveAll = async (batch) =>
+    archiveOriginals(await run(root, { onExisting: 'number' }), archive, null, (move) => record.add({ batch, folder: archive, ...move }));
+
+  const first = await put(root, 'first.heic', heic);
+  await archiveAll('1');
+  const taken = await put(root, 'trip/taken.heic', heic);
+  const free = await put(root, 'gone/free.heic', heic);
+  await archiveAll('2');
+  await rm(path.dirname(free), { recursive: true });
+  await writeFile(taken, 'newer');
+
+  const outcomes = await restoreOriginals(await record.latest());
+  assert.deepEqual(Object.fromEntries(outcomes.map((o) => [path.basename(o.entry.source), o.ok])), { 'free.heic': true, 'taken.heic': false });
+  assert.deepEqual(await readFile(free), heic, 'its folder is made again');
+  assert.equal(await text(taken), 'newer');
+  assert.equal(await exists(outcomes.find((o) => !o.ok).entry.destination), true, 'still in the archive');
+
+  await record.forget(outcomes.map((o) => o.entry));
+  const [older] = await record.latest();
+  assert.equal(older.source, first);
+  await writeFile(older.destination, 'changed in the archive');
+  assert.equal((await restoreOriginals([older]))[0].ok, false);
+  assert.equal(await exists(older.destination), true);
+  assert.equal(await exists(first), false);
 });
 
 test('archiving a picture into its own folder is refused', async (t) => {

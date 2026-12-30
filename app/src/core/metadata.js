@@ -161,9 +161,10 @@ export function readHeifMetadata(buf) {
 /**
  * The converter has already turned the picture the right way up, so the copied
  * EXIF must say "normal", or viewers would turn it a second time. The embedded
- * thumbnail is dropped for the same reason. All other details stay untouched.
+ * thumbnail is dropped for the same reason. The size in pixels is brought up to
+ * date, where there is one. All other details stay untouched.
  */
-export function uprightExif(tiff) {
+export function uprightExif(tiff, size) {
   const out = Buffer.from(tiff);
   const order = out.toString('latin1', 0, 2);
   if (order !== 'II' && order !== 'MM') throw new Error('Not an EXIF block');
@@ -171,15 +172,27 @@ export function uprightExif(tiff) {
   const u16 = (at) => (little ? out.readUInt16LE(at) : out.readUInt16BE(at));
   const u32 = (at) => (little ? out.readUInt32LE(at) : out.readUInt32BE(at));
   if (u16(2) !== 42) throw new Error('Not an EXIF block');
+  const set = (entry, value) => {
+    const long = u16(entry + 2) === 4;
+    if (little) long ? out.writeUInt32LE(value, entry + 8) : out.writeUInt16LE(value, entry + 8);
+    else long ? out.writeUInt32BE(value, entry + 8) : out.writeUInt16BE(value, entry + 8);
+  };
   const ifd = u32(4);
   const count = u16(ifd);
+  let details = 0; // the Exif sub-block, which holds the size
   for (let i = 0; i < count; i++) {
     const entry = ifd + 2 + i * 12;
-    if (u16(entry) !== 0x0112) continue;
-    if (little) out.writeUInt16LE(1, entry + 8);
-    else out.writeUInt16BE(1, entry + 8);
+    if (u16(entry) === 0x0112) set(entry, 1);
+    if (u16(entry) === 0x8769) details = u32(entry + 8);
   }
   out.writeUInt32BE(0, ifd + 2 + count * 12);
+  if (size && details && details + 2 <= out.length) {
+    const end = Math.min(details + 2 + u16(details) * 12, out.length - 11);
+    for (let entry = details + 2; entry < end; entry += 12) {
+      if (u16(entry) === 0xa002) set(entry, size.width);
+      if (u16(entry) === 0xa003) set(entry, size.height);
+    }
+  }
   return out;
 }
 
@@ -223,7 +236,7 @@ export function inspectJpeg(jpeg) {
 export function addMetadata(jpeg, { exif, icc }) {
   const added = [];
   if (exif) {
-    const payload = Buffer.concat([EXIF_HEADER, uprightExif(exif)]);
+    const payload = Buffer.concat([EXIF_HEADER, uprightExif(exif, inspectJpeg(jpeg))]);
     if (payload.length > MAX_SEGMENT_PAYLOAD) throw new Error('EXIF is too large for a JPG');
     added.push(segment(0xe1, payload));
   }

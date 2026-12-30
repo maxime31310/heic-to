@@ -4,6 +4,7 @@
 import { packager } from '@electron/packager';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import './prepare.js';
 
@@ -26,6 +27,8 @@ const [built] = await packager({
   arch: 'x64',
   asar: true,
   prune: false,
+  // Checksums from the installed Electron, so a build needs no internet once Electron is cached.
+  download: { checksums: createRequire(import.meta.url)('electron/checksums.json') },
   icon: path.join(app, 'assets', 'icon.ico'),
   ignore: (file) => !isWanted(file.replaceAll('\\', '/')),
 });
