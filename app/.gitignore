@@ -1,0 +1,6 @@
+node_modules/
+out/
+# Copied from ../dist by scripts/prepare.js
+engine/
+# Private pictures for this computer only. Must never be published.
+personal/

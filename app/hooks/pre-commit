@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs before every commit (git config core.hooksPath app/hooks).
+# 1. Private pictures never enter the history.  2. The photo-safety tests must pass.
+private=$(git diff --cached --name-only --diff-filter=d | grep -iE '(^|/)personal/|\.(heic|heif|jpe?g)$' | grep -vx 'app/test/app/sample.heic')
+if [ -n "$private" ]; then
+  echo "Commit stopped: these look like private pictures:"
+  echo "$private"
+  exit 1
+fi
+cd app || exit 1
+PATH="$PATH:/c/Program Files/nodejs"
+npm test --silent > /dev/null 2>&1 || { echo "Commit stopped: tests fail. Run 'npm test' in app/ to see why."; exit 1; }

@@ -1,0 +1,28 @@
+{
+  "name": "heic-converter",
+  "productName": "HEIC Converter",
+  "version": "1.0.0",
+  "description": "Drag-and-drop HEIC to JPG converter for Windows. Works entirely offline.",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "license": "LGPL-3.0",
+  "scripts": {
+    "setup": "npm ci && install-electron",
+    "start": "node scripts/prepare.js && electron .",
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:app": "node scripts/prepare.js && node --test \"test/app/*.test.js\"",
+    "package": "node scripts/package.js",
+    "package:public": "node scripts/package.js --public",
+    "release": "npm test && npm run test:app && npm run package"
+  },
+  "devDependencies": {
+    "@electron-internal/extract-zip": "file:tools/unzip",
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.3",
+    "playwright-core": "1.66.1"
+  },
+  "overrides": {
+    "@electron-internal/extract-zip": "$@electron-internal/extract-zip"
+  }
+}

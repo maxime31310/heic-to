@@ -1,0 +1,7 @@
+{
+  "name": "@electron-internal/extract-zip",
+  "version": "1.0.11",
+  "description": "Build-time stand-in that unzips with Windows' own tar.exe",
+  "private": true,
+  "main": "index.js"
+}

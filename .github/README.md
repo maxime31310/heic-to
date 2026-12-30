@@ -1,0 +1,39 @@
+<p align="center"><img src="../app/assets/icon.png" width="128" alt="A cat peeking over a photo" /></p>
+
+<h1 align="center">HEIC Converter for Windows</h1>
+
+<p align="center">Drop a folder of iPhone pictures. Get JPGs. Nothing is uploaded, ever.</p>
+
+A small desktop app built on [heic-to](https://github.com/hoppergee/heic-to), which does the decoding. heic-to's own README is [here](../README.md).
+
+## What it does
+
+- Converts pictures, folders and all their subfolders, by drag and drop, several at a time.
+- Saves each JPG next to its original with the same name, or all of them in one folder.
+- Keeps the date taken, camera, location, colour profile and file date.
+- Afterwards, moves the HEICs to an archive folder or the Recycle Bin, if you ask it to.
+
+## Your pictures are safe
+
+- **Offline by design.** The app refuses every network request, and a test checks that it does.
+- **Never overwrites.** If a name is taken, the picture is skipped or numbered. You choose.
+- **Never removes a HEIC on trust.** Right before archiving or binning, the app checks that the JPG and the HEIC are both exactly what they were when converted. Pictures with any problem stay where they are.
+- **Never deletes permanently.** The Recycle Bin is as far as it goes.
+
+## Build it
+
+You need Windows 10 or 11, [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22.12 or newer.
+
+```
+cd app
+npm run setup
+npm run package:public
+```
+
+The app is then in `app/out/public`. For development, use `npm start`, `npm test` and `npm run test:app`.
+
+To put your own picture in the header, save it as `app/personal/picture.jpg` and run `npm run package`. Git ignores that folder.
+
+## Licence
+
+LGPL-3.0, like heic-to.
