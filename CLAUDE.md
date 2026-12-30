@@ -26,7 +26,7 @@ If `node` or `git` is not found, they are in `C:\Program Files\nodejs` and `C:\P
 2. Only `core/originals.js` may remove a HEIC, only after re-checking its receipt, and only to the archive or the Recycle Bin.
 3. A conversion with any warning is not eligible for archiving or binning.
 4. A resized JPG is not a replacement for its HEIC: such a HEIC can be archived, never binned.
-5. No network access, telemetry or auto-update. See `main/offline.js`.
+5. Pictures, and anything about them, never leave the computer. Pages have no network access (`main/offline.js`). The only code that may use the internet is `core/update-check.js`: one fixed address, nothing sent, only version numbers read, and the user can switch it off. No telemetry, no automatic installs.
 6. `app/personal/` is private. Never commit it, never include it in `package:public`, never weaken the hook that guards it.
 7. `test/unit/photos-are-safe.test.js` describes these rules. If it fails, fix the code, not the test.
 
@@ -34,6 +34,7 @@ Test on throwaway copies, never on the pictures in the folders around this one.
 
 ## Good to know
 
+- On opening, the app compares its heic-to version with the original project's tags. If there is a newer one, it offers a prompt that points to `.claude/commands/update-heic-to.md`.
 - Settings, the archive record used for undo, and a history of every conversion are in `%APPDATA%\HEIC Converter`.
 - The right-click entries are in `HKCU\Software\Classes`. A session of the Claude desktop app sees a private copy of the registry, so change them with the tick box in the app, or `node scripts/right-click.js on` in the user's own terminal.
 

@@ -1,19 +1,16 @@
 const api = window.converter;
 const $ = (id) => document.getElementById(id);
-const chosen = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
+// Works for both radio buttons and drop-down lists.
+const chosen = (name) => document.querySelector(`select[name="${name}"], input[name="${name}"]:checked`).value;
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 const QUALITY_DETAIL = {
   best: 'Largest files. Good for editing or big prints.',
-  high: 'Hard to tell from the original. Right for most pictures.',
-  small: 'Good for email and sharing. Fine detail can look a little softer.',
+  high: 'Looks like the original. Right for most.',
+  small: 'For sharing. Fine detail may look softer.',
 };
 
-const SIZE_DETAIL = {
-  full: 'Every pixel of the original.',
-  large: 'Smaller, for a screen or the web. The full-size HEICs can be archived, but not binned.',
-  small: 'Smallest, for email and chat. The full-size HEICs can be archived, but not binned.',
-};
+const SHRUNK = 'Never crops or enlarges. The HEICs can be archived, but not binned.';
 
 let count = 0;
 let outputFolder = null;
@@ -44,7 +41,7 @@ function refresh() {
   $('output-row').hidden = chosen('save-to') !== 'folder';
   $('output-folder').textContent = outputFolder ?? 'No folder chosen';
   $('quality-detail').textContent = QUALITY_DETAIL[chosen('quality')];
-  $('size-detail').textContent = SIZE_DETAIL[chosen('size')];
+  $('size-detail').textContent = chosen('size') === 'full' ? 'Nothing is lost.' : SHRUNK;
   $('clear').hidden = count === 0;
 }
 
@@ -101,7 +98,9 @@ function startWork(title, { canStop }) {
 }
 
 const choose = (name, value) => {
-  document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true;
+  const list = document.querySelector(`select[name="${name}"]`);
+  if (list) list.value = value;
+  else document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true;
 };
 
 function showNotes() {
@@ -240,7 +239,7 @@ for (const radio of document.querySelectorAll('input[name="save-to"]')) {
   });
 }
 
-for (const radio of document.querySelectorAll('input[name="quality"], input[name="size"]')) radio.addEventListener('change', refresh);
+for (const id of ['quality', 'size']) $(id).addEventListener('change', refresh);
 
 $('start').addEventListener('click', action(async () => {
   startWork('Converting', { canStop: true });
@@ -261,16 +260,63 @@ $('archive').addEventListener('click', action(() => removeOriginals('archive')))
 $('bin').addEventListener('click', action(() => removeOriginals('bin')));
 $('undo-now').addEventListener('click', action(() => undoArchive('done')));
 $('undo-last').addEventListener('click', action(() => undoArchive('choose')));
-$('right-click').addEventListener('change', action(async () => {
-  const on = $('right-click').checked;
+
+/** Settings has its own error line, because the page behind it is covered. */
+const setting = (work) => async () => {
+  $('settings-error').hidden = true;
   try {
-    await api.setRightClick(on);
+    await work();
   } catch (error) {
-    $('right-click').checked = !on;
-    throw error;
-  } finally {
-    $('right-click-detail').hidden = !$('right-click').checked;
+    $('settings-error').textContent = error.message;
+    $('settings-error').hidden = false;
   }
+};
+const tickBox = (id, save) =>
+  $(id).addEventListener('change', setting(async () => {
+    const on = $(id).checked;
+    try {
+      await save(on);
+    } catch (error) {
+      $(id).checked = !on;
+      throw error;
+    }
+  }));
+tickBox('right-click', api.setRightClick);
+tickBox('update-check', api.setUpdateCheck);
+$('open-settings').addEventListener('click', () => {
+  $('settings-error').hidden = true;
+  $('check-result').textContent = '';
+  $('settings').showModal();
+});
+$('close-settings').addEventListener('click', () => $('settings').close());
+
+function showUpdate(update) {
+  $('update').hidden = !update?.available;
+  if (update?.available) {
+    $('update-text').textContent =
+      `An update is available. heic-to ${update.latest}, which does the converting, is out. This app uses ${update.current}.`;
+  }
+}
+$('check-now').addEventListener('click', setting(async () => {
+  $('check-now').disabled = true;
+  $('check-result').textContent = 'Checking…';
+  let message = '';
+  try {
+    const update = await api.checkForUpdate(true);
+    showUpdate(update);
+    message = update.available ? `Version ${update.latest} is available. Close Settings to see it.` : 'You have the newest version.';
+  } finally {
+    $('check-result').textContent = message;
+    $('check-now').disabled = false;
+  }
+}));
+$('copy-prompt').addEventListener('click', action(async () => {
+  const folder = await api.copyUpdatePrompt();
+  $('update-text').textContent = `Copied. Open Claude Code in ${folder}, paste the prompt, and close this app.`;
+}));
+$('skip-update').addEventListener('click', action(async () => {
+  await api.skipUpdate();
+  $('update').hidden = true;
 }));
 api.onRequested(openRequested);
 
@@ -311,7 +357,10 @@ api.state().then((state) => {
   choose('quality', state.quality);
   $('right-click-row').hidden = state.rightClick === null;
   $('right-click').checked = state.rightClick === true;
-  $('right-click-detail').hidden = !state.rightClick;
+  $('update-row').hidden = state.updateCheck === null;
+  $('update-check').checked = state.updateCheck === true;
+  $('open-settings').hidden = state.rightClick === null && state.updateCheck === null;
+  if (state.updateCheck) api.checkForUpdate(false).then(showUpdate, () => {});
   refresh();
   showLastArchive();
   if (state.requested) openRequested();

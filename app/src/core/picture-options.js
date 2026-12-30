@@ -1,6 +1,14 @@
 // The quality and size choices. The page sends names; anything not listed here is refused.
 const QUALITY = { best: 0.98, high: 0.92, small: 0.75 }; // JPG quality, 0 to 1
-const MAX_SIDE = { full: null, large: 2000, small: 1200 }; // longest side in pixels; never enlarges
+// Longest side in pixels. Prints are at 300 dots per inch, the usual for photos.
+const MAX_SIDE = {
+  full: null,
+  a4: 3508,
+  print13x18: 2126,
+  print10x15: 1772,
+  screen: 1920, // Full HD
+  email: 1200,
+};
 
 export const DEFAULT_QUALITY = 'high';
 

@@ -13,11 +13,20 @@
         <img id="picture" src="../assets/icon.png" alt="" />
         <div>
           <h1>HEIC Converter</h1>
-          <p>Turn HEIC pictures into JPGs. Everything stays on this computer.</p>
+          <p>Turn HEIC pictures into JPGs, right on this computer.</p>
         </div>
+        <button type="button" id="open-settings">Settings</button>
       </header>
 
       <p id="error" role="alert" hidden></p>
+
+      <div id="update" role="status" hidden>
+        <p id="update-text"></p>
+        <div class="row">
+          <button type="button" id="copy-prompt">Copy prompt for Claude Code</button>
+          <button type="button" id="skip-update">Skip this version</button>
+        </div>
+      </div>
 
       <p id="waiting" role="status" hidden>More pictures are waiting. Press "Convert more" to start them.</p>
 
@@ -32,41 +41,46 @@
           </div>
         </div>
 
-        <fieldset>
-          <legend>Save the JPGs</legend>
-          <label><input type="radio" name="save-to" value="same" checked /> Next to each original</label>
-          <label><input type="radio" name="save-to" value="folder" /> All in one folder</label>
-          <div class="folder" id="output-row" hidden>
-            <span id="output-folder">No folder chosen</span>
-            <button type="button" id="pick-output">Change</button>
-          </div>
-        </fieldset>
+        <div class="options">
+          <fieldset>
+            <legend>Save the JPGs</legend>
+            <label><input type="radio" name="save-to" value="same" checked /> Next to each original</label>
+            <label><input type="radio" name="save-to" value="folder" /> All in one folder</label>
+            <div class="folder" id="output-row" hidden>
+              <span id="output-folder">No folder chosen</span>
+              <button type="button" id="pick-output">Change</button>
+            </div>
+          </fieldset>
 
-        <fieldset>
-          <legend>Picture quality</legend>
-          <div class="row">
-            <label><input type="radio" name="quality" value="best" /> Best</label>
-            <label><input type="radio" name="quality" value="high" checked /> High</label>
-            <label><input type="radio" name="quality" value="small" /> Smaller files</label>
-          </div>
-          <p id="quality-detail"></p>
-        </fieldset>
+          <fieldset>
+            <legend>If a JPG with the same name is already there</legend>
+            <label><input type="radio" name="existing" value="skip" checked /> Skip that picture</label>
+            <label><input type="radio" name="existing" value="number" /> Keep both, and number the new one</label>
+          </fieldset>
 
-        <fieldset>
-          <legend>Picture size</legend>
-          <div class="row">
-            <label><input type="radio" name="size" value="full" checked /> Full size</label>
-            <label><input type="radio" name="size" value="large" /> Up to 2,000 pixels</label>
-            <label><input type="radio" name="size" value="small" /> Up to 1,200 pixels</label>
+          <div class="field">
+            <label for="quality">Picture quality</label>
+            <select id="quality" name="quality" aria-describedby="quality-detail">
+              <option value="best">Best</option>
+              <option value="high" selected>High</option>
+              <option value="small">Smaller files</option>
+            </select>
+            <p id="quality-detail"></p>
           </div>
-          <p id="size-detail"></p>
-        </fieldset>
 
-        <fieldset>
-          <legend>If a JPG with the same name is already there</legend>
-          <label><input type="radio" name="existing" value="skip" checked /> Skip that picture</label>
-          <label><input type="radio" name="existing" value="number" /> Keep both, and add a number to the new one</label>
-        </fieldset>
+          <div class="field">
+            <label for="size">Picture size</label>
+            <select id="size" name="size" aria-describedby="size-detail">
+              <option value="full" selected>Same as the original</option>
+              <option value="a4">A4 print</option>
+              <option value="print13x18">Photo print, 13 × 18 cm</option>
+              <option value="print10x15">Photo print, 10 × 15 cm</option>
+              <option value="screen">Computer or TV screen</option>
+              <option value="email">Email or chat</option>
+            </select>
+            <p id="size-detail"></p>
+          </div>
+        </div>
 
         <button type="button" id="start" class="primary" disabled>Convert</button>
 
@@ -75,11 +89,6 @@
           <button type="button" id="undo-last">Put them back</button>
         </div>
 
-        <label id="right-click-row" hidden>
-          <input type="checkbox" id="right-click" />
-          Add "Convert HEIC to JPG" to the Windows right-click menu
-        </label>
-        <p id="right-click-detail" hidden>Right-click a folder or HEIC picture, then choose "Show more options".</p>
       </section>
 
       <section id="working" hidden>
@@ -115,5 +124,23 @@
         </div>
       </section>
     </main>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">Settings</h2>
+      <div id="right-click-row">
+        <label><input type="checkbox" id="right-click" /> Show "Convert HEIC to JPG" in the Windows right-click menu</label>
+        <p>Right-click a folder or HEIC picture, then choose "Show more options".</p>
+      </div>
+      <div id="update-row">
+        <label><input type="checkbox" id="update-check" /> Check for updates when the app opens</label>
+        <p>Asks GitHub for the newest version number, once a day at most. Nothing about your pictures is sent.</p>
+        <div class="row">
+          <button type="button" id="check-now">Check now</button>
+          <span id="check-result" role="status"></span>
+        </div>
+      </div>
+      <p id="settings-error" role="alert" hidden></p>
+      <button type="button" id="close-settings" class="primary">Done</button>
+    </dialog>
   </body>
 </html>

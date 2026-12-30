@@ -1,8 +1,16 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const DEFAULTS = { outputFolder: null, archiveFolder: null, quality: null };
+const DEFAULTS = {
+  outputFolder: null,
+  archiveFolder: null,
+  quality: null,
+  updateCheck: 'on',
+  lastUpdateCheck: null,
+  latestEngine: null,
+  skippedEngine: null,
+};
 
-/** Remembers the last folders and quality chosen. Losing this file is harmless. */
+/** Remembers the user's choices. Every value is text. Losing this file is harmless. */
 export function openSettings(file) {
   let values = { ...DEFAULTS };
   try {

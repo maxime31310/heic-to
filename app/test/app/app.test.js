@@ -17,13 +17,16 @@ const appFolder = path.resolve(import.meta.dirname, '../..');
 const sample = path.join(import.meta.dirname, 'sample.heic');
 const built = process.env.HEIC_APP;
 
-async function launch(t, { convert = false } = {}) {
+async function launch(t, { convert = false, settings = {} } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'heic-app-'));
   const profile = path.join(root, 'profile');
   const pictures = path.join(root, 'pictures');
   await mkdir(path.join(pictures, 'trip'), { recursive: true });
   await copyFile(sample, path.join(pictures, 'one.heic'));
   await copyFile(sample, path.join(pictures, 'trip', 'two.HEIC'));
+  await mkdir(profile);
+  // Update checks are off, so that tests never depend on the internet.
+  await writeFile(path.join(profile, 'settings.json'), JSON.stringify({ updateCheck: 'off', ...settings }));
   const app = await _electron.launch({
     executablePath: built || createRequire(import.meta.url)('electron'),
     args: [...(built ? [] : [appFolder]), `--user-data-dir=${profile}`, ...(convert ? [`--convert=${path.join(pictures, 'trip')}`] : [])],
@@ -129,7 +132,7 @@ test('quality changes the file size and is remembered', async (t) => {
   for (const quality of ['small', 'high', 'best']) {
     await page.click('#pick-folder');
     await page.waitForSelector('#start:not(:disabled)');
-    await page.check(`input[value="${quality}"]`);
+    await page.selectOption('#quality', quality);
     if (quality === 'best') await shot('5-quality');
     await page.click('#start');
     await done(page);
@@ -140,7 +143,7 @@ test('quality changes the file size and is remembered', async (t) => {
   }
   assert.ok(sizes.small < sizes.high && sizes.high < sizes.best, JSON.stringify(sizes));
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('input[value="best"]').checked);
+  await page.waitForFunction(() => document.querySelector('#quality').value === 'best');
 });
 
 test('resizing shrinks pictures and never enlarges them', async (t) => {
@@ -149,7 +152,7 @@ test('resizing shrinks pictures and never enlarges them', async (t) => {
   await answer(pictures);
   await page.click('#pick-folder');
   await page.waitForSelector('#start:not(:disabled)');
-  await page.check('input[value="large"]');
+  await page.selectOption('#size', 'print10x15');
   await shot('6-options');
   await page.click('#start');
   await done(page);
@@ -183,7 +186,31 @@ test('the right-click menu converts straight away', async (t) => {
   assert.equal(await exists(path.join(pictures, 'one.jpg')), true);
 });
 
-test('nothing can leave the computer', async (t) => {
+test('an available update is offered, with a prompt to copy', async (t) => {
+  const settings = { updateCheck: 'on', lastUpdateCheck: new Date().toISOString(), latestEngine: '99.0.1' };
+  const { app, page, shot } = await launch(t, { settings });
+  await page.waitForSelector('#update:not([hidden])');
+  assert.match(await page.textContent('#update-text'), /99\.0\.1/);
+  await shot('7-update');
+  // A stand-in clipboard, so that running the tests does not replace what the user copied.
+  await app.evaluate(({ clipboard }) => { clipboard.writeText = (text) => { globalThis.copied = text; }; });
+  await page.click('#copy-prompt');
+  await page.waitForFunction(() => document.querySelector('#update-text').textContent.startsWith('Copied'));
+  assert.match(await app.evaluate(() => globalThis.copied), /update-heic-to\.md .* to 99\.0\.1/);
+  await page.click('#skip-update');
+  await page.waitForSelector('#update', { state: 'hidden' });
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#update-check').checked);
+  assert.equal(await page.isVisible('#update'), false, 'stays skipped');
+  await page.click('#open-settings');
+  await shot('8-settings');
+  await page.uncheck('#update-check');
+  await page.click('#close-settings');
+  await page.reload();
+  await page.waitForFunction(() => !document.querySelector('#update-check').checked);
+});
+
+test('pages and pictures cannot reach the internet', async (t) => {
   const { app, page } = await launch(t);
   const fromApp = await app.evaluate(({ net }) => net.fetch('https://example.com').then(() => 'sent', (e) => String(e)));
   assert.match(fromApp, /ERR_BLOCKED_BY_CLIENT/);

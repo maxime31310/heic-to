@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, screen, session, shell } from 'electron';
+import { existsSync, readFileSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { DEFAULT_QUALITY, isQuality, pictureOptions } from '../core/picture-opti
 import { isRightClickOn, requestedPaths, setRightClick } from '../core/right-click.js';
 import { exists } from '../core/safe-files.js';
 import { scan } from '../core/scan.js';
+import { fetchNewestVersion, isNewer, updatePrompt } from '../core/update-check.js';
 import { ConverterPool } from './converter-pool.js';
 import { APP_URL, blockNetwork, registerScheme, serveApp } from './offline.js';
 import { openSettings } from './settings.js';
@@ -16,6 +18,11 @@ import { openSettings } from './settings.js';
 const APP_ROOT = app.getAppPath();
 const inApp = (...parts) => path.join(APP_ROOT, ...parts);
 const parallel = Math.min(4, Math.max(1, Math.floor(os.availableParallelism() / 2)));
+
+// Updating means rebuilding from the code, so it is only offered where the code is.
+const CODE_FOLDER = app.isPackaged ? path.resolve(process.execPath, '..', '..', '..', '..') : path.dirname(APP_ROOT);
+const canUpdate = existsSync(path.join(CODE_FOLDER, '.claude', 'commands', 'update-heic-to.md'));
+const CHECK_EVERY_MS = 20 * 60 * 60 * 1000;
 
 registerScheme();
 
@@ -48,6 +55,12 @@ async function log(event, items) {
   } catch (error) {
     console.error('History could not be saved:', error.message);
   }
+}
+
+function updateStatus() {
+  const { version: current } = JSON.parse(readFileSync(inApp('engine', 'version.json'), 'utf8'));
+  const latest = settings.get('latestEngine');
+  return { current, latest, available: isNewer(latest, current) && latest !== settings.get('skippedEngine') };
 }
 
 async function exclusively(state, work) {
@@ -105,6 +118,7 @@ const handlers = {
   'app:state': async () => ({
     requested: requested.length > 0,
     // Only the built app has a lasting address that Windows can start.
+    updateCheck: canUpdate ? settings.get('updateCheck') === 'on' : null,
     rightClick: app.isPackaged ? await isRightClickOn(process.execPath) : null,
     outputFolder: settings.get('outputFolder'),
     quality: isQuality(settings.get('quality')) ? settings.get('quality') : DEFAULT_QUALITY,
@@ -134,6 +148,38 @@ const handlers = {
     if (typeof on !== 'boolean' || !app.isPackaged) throw new Error('Unknown choice.');
     await setRightClick(on, process.execPath);
   },
+
+  'update:set': (on) => {
+    if (typeof on !== 'boolean') throw new Error('Unknown choice.');
+    settings.set('updateCheck', on ? 'on' : 'off');
+  },
+
+  // `now` is the button in Settings. Otherwise this is the quiet daily check.
+  'update:check': async (now) => {
+    if (!canUpdate) return null;
+    const wanted = now === true || settings.get('updateCheck') === 'on';
+    const last = Date.parse(settings.get('lastUpdateCheck'));
+    const recent = Math.abs(Date.now() - last) < CHECK_EVERY_MS;
+    if (wanted && (now === true || !recent)) {
+      try {
+        const latest = await fetchNewestVersion();
+        settings.set('latestEngine', latest);
+        settings.set('lastUpdateCheck', new Date().toISOString());
+      } catch (error) {
+        console.error('Update check failed:', error.message);
+        if (now === true) throw new Error('Could not check for updates. Is this computer online?');
+      }
+    }
+    if (now === true) settings.set('skippedEngine', null);
+    return updateStatus();
+  },
+
+  'update:copy': () => {
+    clipboard.writeText(updatePrompt({ folder: CODE_FOLDER, ...updateStatus() }));
+    return CODE_FOLDER;
+  },
+
+  'update:skip': () => settings.set('skippedEngine', settings.get('latestEngine')),
 
   'files:clear': () => {
     if (busy) throw new Error('Please wait for the current step to finish.');
@@ -275,7 +321,7 @@ function listen() {
 function openWindow() {
   window = new BrowserWindow({
     width: 760,
-    height: Math.min(960, screen.getPrimaryDisplay().workAreaSize.height),
+    height: Math.min(780, screen.getPrimaryDisplay().workAreaSize.height),
     minWidth: 520,
     minHeight: 560,
     show: false,

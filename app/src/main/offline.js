@@ -1,6 +1,7 @@
 // Pictures are handled entirely on this computer. This module makes that a property of the
 // app instead of a promise: pages load from the app's own files, and every request that
-// would leave the computer is refused.
+// would leave the computer is refused. The one exception is not a page: core/update-check.js
+// asks GitHub for a version number, from code that never handles pictures.
 import { app, protocol } from 'electron';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
