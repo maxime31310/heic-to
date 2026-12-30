@@ -102,7 +102,27 @@ async function addPaths(paths) {
   });
 }
 
+const LISTED_PICTURES = 1000; // enough to look through; keeps the page quick
+
+function convertedDetails() {
+  const converted = results.filter((r) => r.status === 'converted');
+  const total = (key) => converted.reduce((sum, r) => sum + r.details[key], 0);
+  return {
+    heicBytes: total('heicBytes'),
+    jpgBytes: total('jpgBytes'),
+    withDetails: converted.filter((r) => r.details.hasDetails).length,
+    resized: converted.filter((r) => r.resized).length,
+    folders: [...new Set(converted.map((r) => path.dirname(r.output)))],
+    pictures: converted.slice(0, LISTED_PICTURES).map((r) => ({
+      name: path.basename(r.output),
+      folder: path.dirname(r.output),
+      ...r.details,
+    })),
+  };
+}
+
 const summary = () => ({
+  ...convertedDetails(),
   converted: results.filter((r) => r.status === 'converted').length,
   removable: results.filter(canRemoveOriginal).length,
   binnable: results.filter(canBinOriginal).length,
@@ -200,6 +220,7 @@ const handlers = {
       const options = pictureOptions({ quality, size });
       settings.set('quality', quality);
       stop = new AbortController();
+      const started = Date.now();
       try {
         results = await convertAll({
           files,
@@ -213,8 +234,9 @@ const handlers = {
       } finally {
         stop = null;
       }
+      const report = { ...summary(), seconds: (Date.now() - started) / 1000 };
       await log('convert', results.map(({ source, status, message, output, warnings }) => ({ source, status, message, output, warnings })));
-      return summary();
+      return report;
     }),
 
   'convert:stop': () => stop?.abort(),

@@ -77,6 +77,15 @@ test('drop a folder, convert it, archive the originals', async (t) => {
   await done(page);
   await shot('3-done');
   assert.equal(await page.textContent('#done-title'), '2 pictures converted');
+  const facts = await page.innerText('#facts');
+  assert.match(facts, /2 folders, next to the originals/);
+  assert.match(facts, /KB as JPG, from 15\.6 KB as HEIC/);
+  assert.match(facts, /Time taken\s+(less than a second|\d+ seconds?)/);
+  await page.click('#pictures summary');
+  const rows = await page.locator('#pictures tbody tr').allInnerTexts();
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /one\.jpg[^]*640 × 480/);
+  await shot('3b-pictures');
   for (const jpg of ['one.jpg', 'trip/two.jpg']) {
     assert.deepEqual(inspectJpeg(await readFile(path.join(pictures, jpg))), { width: 640, height: 480 });
   }

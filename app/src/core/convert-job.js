@@ -23,7 +23,7 @@ function withMetadata(heic, jpeg) {
     return { jpeg, warning: 'The date, location and colour details could not be read, so the JPG does not have them.' };
   }
   try {
-    return { jpeg: addMetadata(jpeg, metadata), warning: null };
+    return { jpeg: addMetadata(jpeg, metadata), warning: null, hasDetails: Boolean(metadata.exif) };
   } catch {
     return { jpeg, warning: 'The date, location and colour details could not be copied to the JPG.' };
   }
@@ -39,6 +39,7 @@ function withMetadata(heic, jpeg) {
  *
  * Each result has a status: converted, skipped, failed or cancelled. A converted one has a
  * receipt: proof of exactly which bytes went in and came out, needed later by originals.js.
+ * Its details (sizes, whether it had a date and so on) are only for showing to the user.
  */
 export async function convertAll({ files, outputFolder, onExisting, convert, concurrency = 1, signal, onProgress }) {
   if (!['skip', 'number'].includes(onExisting)) throw new Error('Unknown choice for existing JPGs');
@@ -92,8 +93,8 @@ export async function convertAll({ files, outputFolder, onExisting, convert, con
       throw new Error('This is already a JPG, only named .heic. Rename it to .jpg to use it.');
     }
     const converted = await convert(heic);
-    const { jpeg, warning } = withMetadata(heic, Buffer.from(converted.jpeg));
-    inspectJpeg(jpeg);
+    const { jpeg, warning, hasDetails = false } = withMetadata(heic, Buffer.from(converted.jpeg));
+    const { width, height } = inspectJpeg(jpeg);
 
     const saved = await save(file, jpeg, info.mtime);
     if (saved.existing) return alreadyThere(saved.existing);
@@ -106,6 +107,7 @@ export async function convertAll({ files, outputFolder, onExisting, convert, con
       output: saved.output,
       warnings,
       resized: Boolean(converted.resized),
+      details: { heicBytes: heic.length, jpgBytes: jpeg.length, width, height, hasDetails },
       receipt: { sourceHash: sha256(heic), output: saved.output, outputHash: saved.outputHash },
     };
   }

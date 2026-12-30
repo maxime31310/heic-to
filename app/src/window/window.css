@@ -113,6 +113,18 @@ button.primary {
 progress { width: 100%; height: 14px; accent-color: var(--accent); }
 
 #originals { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+#facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; margin: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+#facts dt { color: var(--soft); }
+#facts dd { margin: 0; overflow-wrap: anywhere; }
+#pictures .scroll { max-height: 240px; margin-top: 8px; overflow: auto; border-top: 1px solid var(--line); }
+#pictures-more { color: var(--soft); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { position: sticky; top: 0; background: var(--page); text-align: left; }
+th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:first-child { overflow-wrap: anywhere; }
+td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td span { display: block; color: var(--soft); font-size: 12px; }
+summary { cursor: default; }
 #notes ul { margin: 8px 0 0; padding: 0; list-style: none; max-height: 220px; overflow: auto; }
 #notes li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 #notes li span { display: block; color: var(--soft); font-size: 13px; }

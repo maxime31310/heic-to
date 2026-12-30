@@ -126,7 +126,56 @@ function showOriginals({ removable, binnable }, kept) {
   $('bin').hidden = binnable === 0;
 }
 
-function showSummary(result) {
+const megabytes = (bytes) => {
+  const [value, unit] = bytes >= 1e6 ? [bytes / 1e6, 'MB'] : [bytes / 1e3, 'KB'];
+  return `${value.toLocaleString(undefined, { maximumFractionDigits: value < 100 ? 1 : 0 })} ${unit}`;
+};
+
+function duration(seconds) {
+  if (seconds < 1) return 'less than a second';
+  const whole = Math.round(seconds);
+  if (whole < 60) return plural(whole, 'second');
+  return `${plural(Math.floor(whole / 60), 'minute')} ${whole % 60 ? plural(whole % 60, 'second') : ''}`.trim();
+}
+
+function showFacts(result, options) {
+  $('facts').hidden = $('pictures').hidden = result.converted === 0;
+  if (result.converted === 0) return;
+  const { converted, folders, withDetails } = result;
+  const facts = {
+    'Saved in': folders.length === 1 ? folders[0] : `${plural(folders.length, 'folder')}, next to the originals`,
+    'Time taken': duration(result.seconds),
+    'Total size': `${megabytes(result.jpgBytes)} as JPG, from ${megabytes(result.heicBytes)} as HEIC`,
+    Quality: options.quality,
+    'Picture size': result.resized ? `${options.size} (${plural(result.resized, 'picture')} made smaller)` : 'Same as the original',
+    'Date and camera details':
+      withDetails === converted ? 'Kept in every picture' : `Kept in ${withDetails} of ${converted}. The rest had none, or are listed below.`,
+  };
+  $('facts').replaceChildren(
+    ...Object.entries(facts).flatMap(([label, value]) => {
+      const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
+      dt.textContent = label;
+      dd.textContent = value;
+      return [dt, dd];
+    })
+  );
+  $('pictures').open = false;
+  $('pictures').querySelector('tbody').replaceChildren(
+    ...result.pictures.map((picture) => {
+      const row = document.createElement('tr');
+      const cells = [picture.name, `${picture.width} × ${picture.height}`, megabytes(picture.heicBytes), megabytes(picture.jpgBytes)];
+      row.append(...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })));
+      if (folders.length > 1) {
+        row.firstChild.append(Object.assign(document.createElement('span'), { textContent: picture.folder }));
+      }
+      return row;
+    })
+  );
+  const unlisted = converted - result.pictures.length;
+  $('pictures-more').textContent = unlisted ? `And ${unlisted.toLocaleString()} more.` : '';
+}
+
+function showSummary(result, options) {
   notes = result.notes;
   $('done-title').textContent =
     result.converted > 0 ? `${plural(result.converted, 'picture')} converted` : 'No pictures were converted';
@@ -138,6 +187,7 @@ function showSummary(result) {
   $('done-detail').hidden = parts.length === 0;
   $('show-output').hidden = result.converted === 0;
   $('originals-result').hidden = true;
+  showFacts(result, options);
   showNotes();
   showOriginals(result, count - result.removable);
   show('done');
@@ -191,7 +241,7 @@ async function undoArchive(from) {
   if (!outcome) return; // cancelled: nothing changed
   notes = from === 'done' ? [...notes, ...outcome.notes] : outcome.notes;
   $('done-title').textContent = `${plural(outcome.done, 'original')} put back`;
-  $('done-detail').hidden = true;
+  $('done-detail').hidden = $('facts').hidden = $('pictures').hidden = true;
   $('originals').hidden = true;
   $('show-output').hidden = from !== 'done';
   $('originals-result').hidden = true;
@@ -242,9 +292,12 @@ for (const radio of document.querySelectorAll('input[name="save-to"]')) {
 for (const id of ['quality', 'size']) $(id).addEventListener('change', refresh);
 
 $('start').addEventListener('click', action(async () => {
+  const label = (id) => $(id).selectedOptions[0].textContent;
+  const options = { quality: label('quality'), size: label('size') };
   startWork('Converting', { canStop: true });
   try {
-    showSummary(await api.start({ saveTo: chosen('save-to'), onExisting: chosen('existing'), quality: chosen('quality'), size: chosen('size') }));
+    const result = await api.start({ saveTo: chosen('save-to'), onExisting: chosen('existing'), quality: chosen('quality'), size: chosen('size') });
+    showSummary(result, options);
   } catch (error) {
     show('choose');
     throw error;
