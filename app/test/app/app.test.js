@@ -108,6 +108,27 @@ test('save to one folder, then send the originals to the bin', async (t) => {
   assert.deepEqual((await readdir(bin)).sort(), ['one.heic', 'two.HEIC']);
 });
 
+test('quality changes the file size and is remembered', async (t) => {
+  const { page, pictures, answer, shot } = await launch(t);
+  await answer(pictures);
+  const sizes = {};
+  for (const quality of ['small', 'high', 'best']) {
+    await page.click('#pick-folder');
+    await page.waitForSelector('#start:not(:disabled)');
+    await page.check(`input[value="${quality}"]`);
+    if (quality === 'best') await shot('5-quality');
+    await page.click('#start');
+    await done(page);
+    const jpgs = [path.join(pictures, 'one.jpg'), path.join(pictures, 'trip', 'two.jpg')];
+    sizes[quality] = (await readFile(jpgs[0])).length;
+    for (const jpg of jpgs) await rm(jpg);
+    await page.click('#again');
+  }
+  assert.ok(sizes.small < sizes.high && sizes.high < sizes.best, JSON.stringify(sizes));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('input[value="best"]').checked);
+});
+
 test('nothing can leave the computer', async (t) => {
   const { app, page } = await launch(t);
   const fromApp = await app.evaluate(({ net }) => net.fetch('https://example.com').then(() => 'sent', (e) => String(e)));

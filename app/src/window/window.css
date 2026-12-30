@@ -27,7 +27,7 @@ h2 { font-size: 22px; outline: none; }
 h3 { font-size: 16px; }
 
 header { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
-header p, #found-detail, #done-detail, #originals-detail, #working-name { color: var(--soft); }
+header p, #found-detail, #done-detail, #originals-detail, #working-name, #quality-detail { color: var(--soft); }
 #picture { width: 88px; height: 88px; border-radius: 18px; object-fit: cover; flex: none; }
 #picture.personal { width: 132px; height: 132px; }
 
@@ -52,6 +52,7 @@ fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 4px; }
 legend { padding: 0 0 4px; font-weight: 600; }
 label { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 input[type='radio'] { accent-color: var(--accent); margin: 0; }
+fieldset .row { column-gap: 24px; }
 .folder { display: flex; align-items: center; gap: 10px; padding-left: 24px; }
 .folder span { overflow-wrap: anywhere; color: var(--soft); }
 

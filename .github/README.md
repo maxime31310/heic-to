@@ -10,6 +10,7 @@ A small desktop app built on [heic-to](https://github.com/hoppergee/heic-to), wh
 
 - Converts pictures, folders and all their subfolders, by drag and drop, several at a time.
 - Saves each JPG next to its original with the same name, or all of them in one folder.
+- Lets you pick the quality: best, high or smaller files.
 - Keeps the date taken, camera, location, colour profile and file date.
 - Afterwards, moves the HEICs to an archive folder or the Recycle Bin, if you ask it to.
 

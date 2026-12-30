@@ -21,10 +21,10 @@ export class ConverterPool {
     return this.#slots.length;
   }
 
-  async convert(heic) {
+  async convert(heic, quality) {
     const slot = await this.#acquire();
     try {
-      return await this.#run(slot, heic);
+      return await this.#run(slot, heic, quality);
     } catch (error) {
       this.#discard(slot);
       throw error;
@@ -73,7 +73,7 @@ export class ConverterPool {
     return slot.window;
   }
 
-  async #run(slot, heic) {
+  async #run(slot, heic, quality) {
     const { webContents } = await this.#open(slot);
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
@@ -95,7 +95,7 @@ export class ConverterPool {
       );
       ipcMain.on('converter:done', onDone);
       webContents.on('render-process-gone', onGone);
-      webContents.send('converter:run', { id, heic });
+      webContents.send('converter:run', { id, heic, quality });
     });
   }
 }

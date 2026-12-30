@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { convertAll, explain } from '../core/convert-job.js';
 import { archiveOriginals, binOriginals, canRemoveOriginal } from '../core/originals.js';
+import { DEFAULT_QUALITY, isQuality, qualityValue } from '../core/quality.js';
 import { scan } from '../core/scan.js';
 import { ConverterPool } from './converter-pool.js';
 import { APP_URL, blockNetwork, registerScheme, serveApp } from './offline.js';
@@ -92,7 +93,10 @@ const summary = () => ({
 });
 
 const handlers = {
-  'app:state': () => ({ outputFolder: settings.get('outputFolder') }),
+  'app:state': () => ({
+    outputFolder: settings.get('outputFolder'),
+    quality: isQuality(settings.get('quality')) ? settings.get('quality') : DEFAULT_QUALITY,
+  }),
 
   'files:add': (paths) => {
     if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string' && path.isAbsolute(p))) {
@@ -121,10 +125,12 @@ const handlers = {
     return folder;
   },
 
-  'convert:start': ({ saveTo, onExisting }) =>
+  'convert:start': ({ saveTo, onExisting, quality }) =>
     exclusively('converting', async () => {
       const outputFolder = saveTo === 'folder' ? settings.get('outputFolder') : null;
       if (saveTo === 'folder' && !outputFolder) throw new Error('Choose a folder for the JPGs first.');
+      const jpegQuality = qualityValue(quality);
+      settings.set('quality', quality);
       stop = new AbortController();
       try {
         results = await convertAll({
@@ -133,7 +139,7 @@ const handlers = {
           onExisting,
           concurrency: pool.size,
           signal: stop.signal,
-          convert: (heic) => pool.convert(heic),
+          convert: (heic) => pool.convert(heic, jpegQuality),
           onProgress: ({ done, total, last }) => send('progress', { done, total, name: path.basename(last.source) }),
         });
       } finally {
@@ -208,7 +214,7 @@ function listen() {
 function openWindow() {
   window = new BrowserWindow({
     width: 760,
-    height: 780,
+    height: 860,
     minWidth: 520,
     minHeight: 560,
     show: false,

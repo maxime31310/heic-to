@@ -1,8 +1,6 @@
 // The only file that talks to heic-to. If a future version changes how it is called, change it here.
 import { heicTo } from '../engine/heic-to.js';
 
-const JPEG_QUALITY = 0.92;
-
 /** Decode the finished JPG again, and notice when it is one flat colour. */
 async function check(blob) {
   const bitmap = await createImageBitmap(blob);
@@ -17,9 +15,9 @@ async function check(blob) {
   }
 }
 
-window.host.onRun(async ({ id, heic }) => {
+window.host.onRun(async ({ id, heic, quality }) => {
   try {
-    const blob = await heicTo({ blob: new Blob([heic]), type: 'image/jpeg', quality: JPEG_QUALITY });
+    const blob = await heicTo({ blob: new Blob([heic]), type: 'image/jpeg', quality });
     const { blank } = await check(blob);
     window.host.done({ id, jpeg: new Uint8Array(await blob.arrayBuffer()), blank });
   } catch (error) {

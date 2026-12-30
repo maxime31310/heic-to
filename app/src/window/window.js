@@ -3,6 +3,12 @@ const $ = (id) => document.getElementById(id);
 const chosen = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
+const QUALITY_DETAIL = {
+  best: 'Largest files. Good for editing or big prints.',
+  high: 'Hard to tell from the original. Right for most pictures.',
+  small: 'Good for email and sharing. Fine detail can look a little softer.',
+};
+
 let count = 0;
 let outputFolder = null;
 let notes = [];
@@ -31,6 +37,7 @@ function refresh() {
   $('start').textContent = count ? `Convert ${plural(count, 'picture')}` : 'Convert';
   $('output-row').hidden = chosen('save-to') !== 'folder';
   $('output-folder').textContent = outputFolder ?? 'No folder chosen';
+  $('quality-detail').textContent = QUALITY_DETAIL[chosen('quality')];
   $('clear').hidden = count === 0;
 }
 
@@ -157,10 +164,12 @@ for (const radio of document.querySelectorAll('input[name="save-to"]')) {
   });
 }
 
+for (const radio of document.querySelectorAll('input[name="quality"]')) radio.addEventListener('change', refresh);
+
 $('start').addEventListener('click', action(async () => {
   startWork('Converting', { canStop: true });
   try {
-    showSummary(await api.start({ saveTo: chosen('save-to'), onExisting: chosen('existing') }));
+    showSummary(await api.start({ saveTo: chosen('save-to'), onExisting: chosen('existing'), quality: chosen('quality') }));
   } catch (error) {
     show('choose');
     throw error;
@@ -207,4 +216,8 @@ personal.onload = () => {
 };
 personal.src = '../personal/picture.jpg';
 
-api.state().then((state) => { outputFolder = state.outputFolder; refresh(); }, fail);
+api.state().then((state) => {
+  outputFolder = state.outputFolder;
+  document.querySelector(`input[name="quality"][value="${state.quality}"]`).checked = true;
+  refresh();
+}, fail);
