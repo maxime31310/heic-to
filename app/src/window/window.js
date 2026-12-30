@@ -334,7 +334,16 @@ const tickBox = (id, save) =>
       throw error;
     }
   }));
-tickBox('right-click', api.setRightClick);
+function showRightClickDetail() {
+  $('right-click-detail').textContent = $('right-click').checked
+    ? 'It is on. Hold Shift while you right-click a folder or HEIC picture, and it is in the menu. ' +
+      'Without Shift, choose "Show more options" first. For pictures, HEIC Converter is also under "Open with".'
+    : 'It is off. Tick the box to add it. It works straight away.';
+}
+tickBox('right-click', async (on) => {
+  await api.setRightClick(on);
+  showRightClickDetail();
+});
 tickBox('update-check', api.setUpdateCheck);
 $('open-settings').addEventListener('click', () => {
   $('settings-error').hidden = true;
@@ -410,6 +419,7 @@ api.state().then((state) => {
   choose('quality', state.quality);
   $('right-click-row').hidden = state.rightClick === null;
   $('right-click').checked = state.rightClick === true;
+  showRightClickDetail();
   $('update-row').hidden = state.updateCheck === null;
   $('update-check').checked = state.updateCheck === true;
   $('open-settings').hidden = state.rightClick === null && state.updateCheck === null;
